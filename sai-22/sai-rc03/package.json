@@ -1,0 +1,12 @@
+{
+  "name": "sai-interactive-packaging-rc03",
+  "version": "0.3.0",
+  "private": true,
+  "type": "module",
+  "dependencies": {
+    "three": "0.180.0"
+  },
+  "scripts": {
+    "vendor": "node vendor-three.mjs"
+  }
+}
