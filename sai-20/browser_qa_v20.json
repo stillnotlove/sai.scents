@@ -1,0 +1,44 @@
+[
+  {
+    "viewport": "desktop",
+    "renderer": "css",
+    "products": 5,
+    "rotation": true,
+    "zoom": true,
+    "drawer": true,
+    "photo": true,
+    "cart": true,
+    "navigation": true,
+    "no_horizontal_overflow": true,
+    "js_errors": []
+  },
+  {
+    "viewport": "mobile",
+    "renderer": "css",
+    "products": 5,
+    "rotation": true,
+    "zoom": true,
+    "drawer": true,
+    "photo": true,
+    "cart": true,
+    "navigation": true,
+    "no_horizontal_overflow": true,
+    "js_errors": []
+  },
+  {
+    "viewport": "small-mobile",
+    "renderer": "css",
+    "products": 5,
+    "rotation": true,
+    "zoom": true,
+    "drawer": true,
+    "photo": true,
+    "cart": true,
+    "navigation": true,
+    "no_horizontal_overflow": true,
+    "js_errors": []
+  },
+  {
+    "reduced_motion_and_keyboard": true
+  }
+]

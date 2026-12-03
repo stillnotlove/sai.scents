@@ -1,0 +1,14 @@
+{
+  "name": "sai-incense-objects",
+  "version": "0.20.0",
+  "private": true,
+  "description": "SAI Incense & Objects \u2014 editorial commerce concept",
+  "scripts": {
+    "build": "node scripts/build.js",
+    "dev": "python3 -m http.server 4173 -d public",
+    "check": "node --check public/app.js && node --input-type=module --check < public/packaging/packaging-viewer.js && node --input-type=module --check < public/packaging/three-paper.js && node scripts/verify.js && node scripts/build.js"
+  },
+  "dependencies": {
+    "three": "0.180.0"
+  }
+}
