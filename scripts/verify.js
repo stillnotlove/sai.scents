@@ -4,7 +4,7 @@ const base=path.resolve(__dirname,'../public');
 const js=fs.readFileSync(path.join(base,'app.js'),'utf8');
 const css=fs.readFileSync(path.join(base,'styles.css'),'utf8');
 const html=fs.readFileSync(path.join(base,'index.html'),'utf8');
-const assert=(c,m)=>{if(!c)throw Error('SAI v23: '+m)};
+const assert=(c,m)=>{if(!c)throw Error('SAI v24: '+m)};
 const assets=fs.readdirSync(path.join(base,'assets'));
 const referenced=[...new Set([...js.matchAll(/'([A-Za-z0-9_-]+\.(?:png|webp|svg))'/g)].map(m=>m[1]))];
 for(const file of referenced) assert(assets.includes(file),'Missing referenced image: '+file);
@@ -47,6 +47,8 @@ assert(js.includes('modalCloseTimer=window.setTimeout(cleanup, 395)') && js.incl
 assert(js.includes('mountPackaging(p)') && js.includes("p.id==='rice'"), 'Missing integrated packaging');
 assert(fs.existsSync(path.join(base,'packaging/packaging-viewer.js')), 'Missing viewer');
 assert(fs.existsSync(path.join(base,'packaging/assets/cold-steel-original.svg')), 'Missing original artwork');
-console.log('SAI v23 static QA OK ('+referenced.length+' referenced assets)');
+console.log('SAI v24 static QA OK ('+referenced.length+' referenced assets)');
 for(const file of ['studio.js','holder/steel.js','packaging/vendor/three.module.js','packaging/vendor/three.core.min.js','packaging/vendor/LICENSE'])assert(fs.existsSync(path.join(base,file)),file+' missing');
 assert(js.includes("kind:'SCENT',title:'STEEL'") && !/Rice Smoke/i.test(js),'SCENT title mismatch');
+for(const file of ['config.js','ritual.js','plume.js','plate.webp','ritual.jpg'])assert(fs.existsSync(path.join(base,'intro',file)),file+' missing');
+assert(js.includes('<sai-ritual')&&html.includes('/intro/ritual.js'),'Missing intro scene');

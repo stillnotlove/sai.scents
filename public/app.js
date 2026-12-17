@@ -74,6 +74,7 @@
 
   function introPage(){
     return `<button type="button" class="page intro-page" id="intro-enter" aria-label="Enter SAI collection">
+      <sai-ritual aria-hidden="true"><img src="/intro/ritual.jpg" alt="" draggable="false" fetchpriority="high"></sai-ritual>
       <picture class="intro-picture"><source media="(max-width:760px)" srcset="${asset('hero-symbol-mobile.png')}"/><img src="${asset('hero-logo.png')}" alt="SAI" class="intro-logo" fetchpriority="high" draggable="false"/></picture>
     </button>`;
   }
