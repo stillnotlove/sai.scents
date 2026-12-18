@@ -67,5 +67,24 @@ void main(){
   density*=clamp(.92+.43*fold.y+.32*detail.y+.24*current.x,.2,1.44);
   float extinction=exp(-1.94*z)*(1.-smoothstep(.76,1.11,z));
   float alpha=opacity*(1.-exp(-density*extinction*intensity*1.38))*smoothstep(0.,4.,h);
-  gl_FragColor=vec4(vec3(1.),alpha);
+  // Premultiplied white. Transparent texels carry zero RGB.
+  gl_FragColor=vec4(clamp(alpha,0.,1.));
+}`;
+
+// A small Gaussian in CSS-pixel units. Filter coverage before compositing,
+// so browser filters never need to resample straight RGB from a WebGL layer.
+export const resolve = `
+precision highp float;
+varying vec2 uv;
+uniform sampler2D mask;
+uniform vec2 stepUV;
+float coverage(vec2 offset){
+  return texture2D(mask,uv+offset*stepUV).a;
+}
+void main(){
+  vec2 x=vec2(1.,0.), y=vec2(0.,1.);
+  float a=coverage(vec2(0.))*.25;
+  a+=.125*(coverage(x)+coverage(-x)+coverage(y)+coverage(-y));
+  a+=.0625*(coverage(x+y)+coverage(x-y)+coverage(-x+y)+coverage(-x-y));
+  gl_FragColor=vec4(clamp(a,0.,1.));
 }`;

@@ -1,25 +1,33 @@
 import {ritual as c} from './config.js';
-import {vertex,fragment} from './plume.js';
+import {vertex,fragment,resolve} from './plume.js?v=24.1';
 
 function renderer(canvas){
-  const gl=canvas.getContext('webgl',{alpha:true,premultipliedAlpha:false,antialias:false,
+  const gl=canvas.getContext('webgl',{alpha:true,premultipliedAlpha:true,antialias:false,
     depth:false,stencil:false,powerPreference:'low-power'});
   if(!gl)return null;
-  const program=gl.createProgram();
-  for(const [kind,src] of [[gl.VERTEX_SHADER,vertex],[gl.FRAGMENT_SHADER,fragment]]){
-    const sh=gl.createShader(kind);
-    gl.shaderSource(sh,src);gl.compileShader(sh);
-    if(!gl.getShaderParameter(sh,gl.COMPILE_STATUS))throw Error(gl.getShaderInfoLog(sh));
-    gl.attachShader(program,sh);gl.deleteShader(sh);
+  const attrs=gl.getContextAttributes();
+  if(!attrs?.alpha||!attrs.premultipliedAlpha)return null;
+  gl.clearColor(0,0,0,0);
+  gl.disable(gl.BLEND);
+  gl.disable(gl.DITHER);
+  function link(source){
+    const program=gl.createProgram();
+    for(const [kind,src] of [[gl.VERTEX_SHADER,vertex],[gl.FRAGMENT_SHADER,source]]){
+      const sh=gl.createShader(kind);
+      gl.shaderSource(sh,src);gl.compileShader(sh);
+      if(!gl.getShaderParameter(sh,gl.COMPILE_STATUS))throw Error(gl.getShaderInfoLog(sh));
+      gl.attachShader(program,sh);gl.deleteShader(sh);
+    }
+    gl.bindAttribLocation(program,0,'xy');
+    gl.linkProgram(program);
+    if(!gl.getProgramParameter(program,gl.LINK_STATUS))throw Error(gl.getProgramInfoLog(program));
+    return program;
   }
-  gl.linkProgram(program);
-  if(!gl.getProgramParameter(program,gl.LINK_STATUS))throw Error(gl.getProgramInfoLog(program));
-  gl.useProgram(program);
+  const program=link(fragment),composite=link(resolve);
   const buffer=gl.createBuffer();
   gl.bindBuffer(gl.ARRAY_BUFFER,buffer);
   gl.bufferData(gl.ARRAY_BUFFER,new Float32Array([-1,-1,3,-1,-1,3]),gl.STATIC_DRAW);
-  const loc=gl.getAttribLocation(program,'xy');
-  gl.enableVertexAttribArray(loc);gl.vertexAttribPointer(loc,2,gl.FLOAT,false,0,0);
+  gl.enableVertexAttribArray(0);gl.vertexAttribPointer(0,2,gl.FLOAT,false,0,0);
   const tex=gl.createTexture(),data=new Uint8Array(128*128*4);
   let seed=8247;
   for(let i=0;i<data.length;i++){seed=(Math.imul(seed,1664525)+1013904223)>>>0;data[i]=seed>>>24}
@@ -27,16 +35,51 @@ function renderer(canvas){
   gl.texImage2D(gl.TEXTURE_2D,0,gl.RGBA,128,128,0,gl.RGBA,gl.UNSIGNED_BYTE,data);
   gl.texParameteri(gl.TEXTURE_2D,gl.TEXTURE_MIN_FILTER,gl.LINEAR);
   gl.texParameteri(gl.TEXTURE_2D,gl.TEXTURE_MAG_FILTER,gl.LINEAR);
+  gl.useProgram(program);
   const u=name=>gl.getUniformLocation(program,name);
   for(const name of ['intensity','opacity','turbulence'])gl.uniform1f(u(name),c[name]);
   const time=u('time'),rect=u('rect');
+  const fbo=gl.createFramebuffer(),mask=gl.createTexture();
+  gl.activeTexture(gl.TEXTURE1);
+  gl.bindTexture(gl.TEXTURE_2D,mask);
+  for(const key of [gl.TEXTURE_WRAP_S,gl.TEXTURE_WRAP_T])gl.texParameteri(gl.TEXTURE_2D,key,gl.CLAMP_TO_EDGE);
+  for(const key of [gl.TEXTURE_MIN_FILTER,gl.TEXTURE_MAG_FILTER])gl.texParameteri(gl.TEXTURE_2D,key,gl.LINEAR);
+  gl.useProgram(composite);
+  gl.uniform1i(gl.getUniformLocation(composite,'mask'),1);
+  const stepUV=gl.getUniformLocation(composite,'stepUV');
+  let width=0,height=0;
   return {
-    size(bounds){gl.viewport(0,0,canvas.width,canvas.height);gl.uniform4fv(rect,bounds)},
-    draw(t){gl.clear(gl.COLOR_BUFFER_BIT);gl.uniform1f(time,t);gl.drawArrays(gl.TRIANGLES,0,3)},
-    dispose(){gl.deleteTexture(tex);gl.deleteBuffer(buffer);gl.deleteProgram(program)}
+    size(bounds,cw,ch){
+      gl.viewport(0,0,canvas.width,canvas.height);
+      if(width!==canvas.width||height!==canvas.height){
+        width=canvas.width;height=canvas.height;
+        gl.texImage2D(gl.TEXTURE_2D,0,gl.RGBA,width,height,0,gl.RGBA,gl.UNSIGNED_BYTE,null);
+        gl.bindFramebuffer(gl.FRAMEBUFFER,fbo);
+        gl.framebufferTexture2D(gl.FRAMEBUFFER,gl.COLOR_ATTACHMENT0,gl.TEXTURE_2D,mask,0);
+        const status=gl.checkFramebufferStatus(gl.FRAMEBUFFER);
+        gl.bindFramebuffer(gl.FRAMEBUFFER,null);
+        if(status!==gl.FRAMEBUFFER_COMPLETE)return false;
+      }
+      gl.useProgram(program);gl.uniform4fv(rect,bounds);
+      gl.useProgram(composite);
+      const distance=Math.SQRT2*c.smokeBlur;
+      gl.uniform2f(stepUV,distance/cw,distance/ch);
+      return true;
+    },
+    draw(t){
+      gl.bindFramebuffer(gl.FRAMEBUFFER,fbo);
+      gl.useProgram(program);gl.clear(gl.COLOR_BUFFER_BIT);
+      gl.uniform1f(time,t);gl.drawArrays(gl.TRIANGLES,0,3);
+      gl.bindFramebuffer(gl.FRAMEBUFFER,null);
+      gl.useProgram(composite);gl.clear(gl.COLOR_BUFFER_BIT);
+      gl.drawArrays(gl.TRIANGLES,0,3);
+    },
+    dispose(){
+      gl.deleteFramebuffer(fbo);gl.deleteTexture(mask);gl.deleteTexture(tex);
+      gl.deleteBuffer(buffer);gl.deleteProgram(program);gl.deleteProgram(composite);
+    }
   };
 }
-
 class Ritual extends HTMLElement{
   connectedCallback(){
     this.abort=new AbortController();
@@ -67,7 +110,7 @@ class Ritual extends HTMLElement{
     this.style.setProperty('--sx',100*fx+'%');
     this.style.setProperty('--sy',100*fy+'%');
     this.style.setProperty('--lens',c.blur*Math.min(1.5,Math.max(.7,s))+'px');
-    if(!this.gpu)return;
+    if(!this.gpu||this.failed)return;
     // The image and smoke share this single object-fit cover transform.
     const x=dx*fx+c.emberX*s,y=dy*fy+c.emberY*s;
     const left=Math.max(0,x-760*s),right=Math.min(w,x+176*s);
@@ -76,7 +119,7 @@ class Ritual extends HTMLElement{
     const cv=this.canvas;
     Object.assign(cv.style,{left:left+'px',top:'0',width:cw+'px',height:ch+'px'});
     cv.width=Math.max(1,Math.round(cw*ratio));cv.height=Math.max(1,Math.round(ch*ratio));
-    this.gpu.size([(x-left)/s,(y-ch)/s,-cw/s,ch/s]);
+    if(!this.gpu.size([(x-left)/s,(y-ch)/s,-cw/s,ch/s],cw,ch)){this.failed=true;this.fallback();return}
     if(this.active())this.gpu.draw(this.t);
   };
   active=()=>this.isConnected&&this.visible&&!document.hidden&&!this.motion.matches&&!this.failed;
@@ -104,7 +147,6 @@ class Ritual extends HTMLElement{
     if(!this.canvas){
       const canvas=this.canvas=document.createElement('canvas');
       canvas.hidden=true;
-      canvas.style.filter='blur('+c.smokeBlur+'px)';
       canvas.addEventListener('webglcontextlost',()=>{this.failed=true;this.fallback()},{signal:this.abort.signal});
       try{this.gpu=renderer(canvas)}catch(err){console.warn('SAI intro',err)}
       if(!this.gpu){this.failed=true;this.fallback();return}
@@ -115,7 +157,7 @@ class Ritual extends HTMLElement{
     }
     try{await this.ready}catch{this.failed=true;this.fallback();return}
     if(!this.active()||this.raf)return;
-    this.fit();this.photo.hidden=true;this.clean.hidden=this.canvas.hidden=false;
+    this.fit();if(this.failed)return;this.photo.hidden=true;this.clean.hidden=this.canvas.hidden=false;
     this.dataset.state='live';this.raf=requestAnimationFrame(this.tick);
   };
   disconnectedCallback(){
